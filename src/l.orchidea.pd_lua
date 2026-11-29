@@ -1,11 +1,8 @@
--- l.orchidea - fast, reliable CSV-backed sample lookup for Pd (pdlua)
--- Agora com cache global do CSV: lê apenas uma vez por sessão Pd, a menos que você chame [reload]
-
 local orchidea = pd.Class:new():register("l.orchidea")
 
 -- Column names we expect in the CSV
 local COL_INST = "Instrument (in full)"
-local COL_TECH = "Technique (in full)"
+local COL_TECH = "Technique (abbr.)"
 local COL_PITCH = "Pitch"
 local COL_DYN = "Dynamics"
 local COL_PATH = "Path"
@@ -15,8 +12,6 @@ local ORCHIDEA_CACHE = rawget(_G, "__ORCHIDEA_CACHE__") or {}
 _G.__ORCHIDEA_CACHE__ = ORCHIDEA_CACHE
 
 -- ─────────────────────────────────────
--- helpers
-
 local function trim(s)
 	if type(s) ~= "string" then
 		return s
@@ -24,6 +19,7 @@ local function trim(s)
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- ─────────────────────────────────────
 local function joinpath(a, b)
 	if not a or a == "" then
 		return b
@@ -42,6 +38,7 @@ local function joinpath(a, b)
 	end
 end
 
+-- ─────────────────────────────────────
 local function keys_sorted(t)
 	local arr = {}
 	for k in pairs(t) do
@@ -51,7 +48,7 @@ local function keys_sorted(t)
 	return arr
 end
 
--- Robust CSV line parser (handles quoted fields, escaped quotes, commas in quotes)
+-- ─────────────────────────────────────
 local function parse_csv_line(line)
 	local res = {}
 	local field = {}
@@ -89,8 +86,6 @@ local function parse_csv_line(line)
 end
 
 -- ─────────────────────────────────────
--- CSV loading and indexing (uncached)
-
 local function add_to_index(index, entry)
 	local inst = entry[COL_INST] or ""
 	local tech = entry[COL_TECH] or ""
@@ -109,6 +104,7 @@ local function add_to_index(index, entry)
 	table.insert(index[inst][tech][pitch][dyn], path)
 end
 
+-- ─────────────────────────────────────
 local function load_csv_uncached(csvpath)
 	local file = io.open(csvpath, "r")
 	if not file then
@@ -154,7 +150,7 @@ local function load_csv_uncached(csvpath)
 	return true, { data = data, index = index, headers = headers }
 end
 
--- Cached loader: lê apenas uma vez por caminho
+-- ─────────────────────────────────────
 local function get_cached_or_load(csvpath)
 	local cached = ORCHIDEA_CACHE[csvpath]
 	if cached and cached.data and next(cached.data) ~= nil then
@@ -224,7 +220,7 @@ function orchidea:initialize(_, args)
 	return true
 end
 
--- Lookup with optional dynamics (nil dyn = match any)
+-- ─────────────────────────────────────
 function orchidea:lookup(instrument, technique, pitch, dyn)
 	local t1 = self.index and self.index[instrument]
 	if not t1 then
@@ -262,10 +258,12 @@ function orchidea:in_1_inst(args)
 	self.instrument = args and args[1] or nil
 end
 
+-- ─────────────────────────────────────
 function orchidea:in_1_tech(args)
 	self.technique = args and args[1] or nil
 end
 
+-- ─────────────────────────────────────
 function orchidea:in_1_note(args)
 	if not args or #args < 1 then
 		self:error("[l.orchidea] note: missing arguments (pitch [dyn])")
@@ -307,8 +305,8 @@ function orchidea:in_1_note(args)
 	self:outlet(1, "list", out)
 end
 
--- Lista técnicas, dinâmicas e notas disponíveis para um instrumento (logs via pd.post)
-function orchidea:in_1_list_techdyn(args)
+-- ─────────────────────────────────────
+function orchidea:in_1_print_techdyn(args)
 	local inst = (args and args[1]) or self.instrument
 	if not inst or inst == "" then
 		self:error("[l.orchidea] list_techdyn: missing instrument (set with 'inst' or pass as argument)")
@@ -403,6 +401,7 @@ function orchidea:in_1_list_techdyn(args)
 	end
 end
 
+-- ─────────────────────────────────────
 function orchidea:in_1_setpath(args)
 	if not args or #args == 0 then
 		self:error("[l.orchidea] setpath: missing path")
@@ -425,23 +424,4 @@ function orchidea:in_1_setpath(args)
 	else
 		self:error("[l.orchidea] failed to open cfg for writing: " .. fullpath)
 	end
-end
-
--- Reload CSV/index limpando o cache para este arquivo
-function orchidea:in_1_reload()
-	local basepath = pd._pathnames and pd._pathnames["l.orchidea"] or nil
-	if not basepath then
-		self:error("[l.orchidea] reload: base path not available")
-		return
-	end
-	local csv_path = basepath .. ".csv"
-	ORCHIDEA_CACHE[csv_path] = nil
-	local ok, payload_or_err = get_cached_or_load(csv_path)
-	if not ok then
-		self:error("[l.orchidea] reload failed: " .. tostring(payload_or_err))
-		return
-	end
-	self.data = payload_or_err.data
-	self.index = payload_or_err.index
-	pd.post("[l.orchidea] reloaded and cache refreshed.")
 end
