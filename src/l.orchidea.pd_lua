@@ -3,6 +3,7 @@ local orchidea = pd.Class:new():register("l.orchidea")
 -- Column names we expect in the CSV
 local COL_INST = "Instrument (in full)"
 local COL_TECH = "Technique (abbr.)"
+local COL_TECH_FULL = "Technique (in full)"
 local COL_PITCH = "Pitch"
 local COL_DYN = "Dynamics"
 local COL_PATH = "Path"
@@ -89,6 +90,7 @@ end
 local function add_to_index(index, entry)
 	local inst = entry[COL_INST] or ""
 	local tech = entry[COL_TECH] or ""
+	local full = entry[COL_TECH_FULL] or ""
 	local pitch = entry[COL_PITCH] or ""
 	local dyn = entry[COL_DYN] or ""
 	local path = entry[COL_PATH] or ""
@@ -98,10 +100,20 @@ local function add_to_index(index, entry)
 	end
 
 	index[inst] = index[inst] or {}
-	index[inst][tech] = index[inst][tech] or {}
-	index[inst][tech][pitch] = index[inst][tech][pitch] or {}
-	index[inst][tech][pitch][dyn] = index[inst][tech][pitch][dyn] or {}
-	table.insert(index[inst][tech][pitch][dyn], path)
+
+	local techniques = { tech }
+
+	if full ~= "" and full ~= tech then
+		techniques[#techniques + 1] = full
+	end
+
+	for _, name in ipairs(techniques) do
+		index[inst][name] = index[inst][name] or {}
+		index[inst][name][pitch] = index[inst][name][pitch] or {}
+		index[inst][name][pitch][dyn] = index[inst][name][pitch][dyn] or {}
+
+		table.insert(index[inst][name][pitch][dyn], path)
+	end
 end
 
 -- ─────────────────────────────────────
@@ -139,6 +151,7 @@ local function load_csv_uncached(csvpath)
 					[COL_PITCH] = trim(row[header_idx[COL_PITCH]] or ""),
 					[COL_DYN] = trim(row[header_idx[COL_DYN]] or ""),
 					[COL_PATH] = trim(row[header_idx[COL_PATH]] or ""),
+					[COL_TECH_FULL] = trim(row[header_idx[COL_TECH_FULL]] or ""),
 				}
 				data[#data + 1] = entry
 				add_to_index(index, entry)
